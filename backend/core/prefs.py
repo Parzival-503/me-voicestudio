@@ -36,7 +36,11 @@ _MUTATE_LOCK = threading.RLock()
 def _load() -> dict:
     try:
         with open(_PREFS_PATH, "r", encoding="utf-8") as f:
-            return json.load(f) or {}
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+        logger.warning("prefs.json must contain an object; treating as empty")
+        return {}
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
     except Exception as e:

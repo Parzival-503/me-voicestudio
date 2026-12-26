@@ -101,7 +101,7 @@ def _validate_desktop_draft(draft):
 def validate_manifest(value: dict) -> dict:
     if not isinstance(value, dict) or value.get('format') != FORMAT or value.get('version') != VERSION:
         raise ArchiveError(400, 'unsupported project archive version')
-    if value.get('kind') not in {'stories', 'audiobook', 'dub'} or not isinstance(value.get('title'), str) or not value['title'].strip() or len(value['title']) > 250:
+    if not isinstance(value.get('kind'), str) or value['kind'] not in {'stories', 'audiobook', 'dub'} or not isinstance(value.get('title'), str) or not value['title'].strip() or len(value['title']) > 250:
         raise ArchiveError(400, 'invalid project identity')
     if not isinstance(value.get('document'), dict) or not isinstance(value.get('assets'), list) or not isinstance(value.get('voices'), list) or len(value['voices']) > 100:
         raise ArchiveError(400, 'invalid project manifest')
@@ -118,18 +118,23 @@ def validate_manifest(value: dict) -> dict:
         total += size; paths.add(path.lower())
     if total > MAX_TOTAL or len(paths)+1 > MAX_FILES:
         raise ArchiveError(413, 'project archive is too large')
+    asset_paths = {a['path'] for a in value['assets']}
+    def asset_reference(raw):
+        return isinstance(raw, str) and raw in asset_paths
     voice_ids = set()
     for voice in value['voices']:
-        if not isinstance(voice, dict) or not isinstance(voice.get('id'), str) or not 1 <= len(voice['id']) <= 200 or voice['id'] in voice_ids or not isinstance(voice.get('metadata'), dict) or voice.get('reference') not in {a['path'] for a in value['assets']}:
+        if not isinstance(voice, dict) or not isinstance(voice.get('id'), str) or not 1 <= len(voice['id']) <= 200 or voice['id'] in voice_ids or not isinstance(voice.get('metadata'), dict) or not asset_reference(voice.get('reference')):
             raise ArchiveError(400, 'invalid project voice reference')
         voice_ids.add(voice['id'])
         for field in ('pcm','preview','locked'):
-            if voice.get(field) is not None and voice[field] not in {a['path'] for a in value['assets']}: raise ArchiveError(400,'missing voice asset')
+            if voice.get(field) is not None and not asset_reference(voice[field]): raise ArchiveError(400,'missing voice asset')
     # Strip capabilities/consent even from hand-edited archives, not just exporters.
     value = clean_document(value)
     document = value['document']
     def number(raw):
-        return isinstance(raw,(int,float)) and not isinstance(raw,bool) and math.isfinite(raw)
+        # Integers are finite without conversion; very large JSON integers must
+        # reach the range checks rather than overflow math.isfinite's float cast.
+        return (isinstance(raw, int) and not isinstance(raw, bool)) or (isinstance(raw, float) and math.isfinite(raw))
     desktop = document.get('desktop')
     if desktop is not None and not isinstance(desktop,dict): raise ArchiveError(400,'invalid desktop project')
     if isinstance(desktop,dict) and 'draft' in desktop:
@@ -163,14 +168,14 @@ def validate_manifest(value: dict) -> dict:
                 raise ArchiveError(400, 'invalid timeline segment')
             translations = segment.get('translations',{})
             if not isinstance(translations,dict) or any(not isinstance(k,str) or k not in codes or not isinstance(v,str) or len(v)>4000 for k,v in translations.items()): raise ArchiveError(400,'invalid translated text')
-            if segment.get('reference') is not None and segment['reference'] not in {a['path'] for a in value['assets']}: raise ArchiveError(400,'missing segment reference')
+            if segment.get('reference') is not None and not asset_reference(segment['reference']): raise ArchiveError(400,'missing segment reference')
             if segment.get('referenceText') is not None and (not isinstance(segment['referenceText'],str) or len(segment['referenceText'])>4000): raise ArchiveError(400,'invalid reference transcript')
             if segment.get('muted') is not None and not isinstance(segment['muted'],bool): raise ArchiveError(400,'invalid segment mute')
             if not number(segment.get('gain',1)) or not 0 <= segment.get('gain',1) <= 2: raise ArchiveError(400,'invalid segment gain')
             identity = segment.get('id')
             if identity is not None and (not isinstance(identity,str) or not identity or identity in identities): raise ArchiveError(400,'invalid segment identity')
             identities.add(identity)
-        if document.get('source') not in {a['path'] for a in value['assets']}:
+        if not asset_reference(document.get('source')):
             raise ArchiveError(400, 'project source asset is missing')
     return value
 

@@ -90,6 +90,8 @@ Electron and Android.
   retains outgoing download archives for up to 24 hours, keeping at most the
   newest 20 within a 2 GiB budget; export again after expiry. Imported projects
   and their assets are retained.
+  The computer rejects malformed project identities, asset references and numeric
+  ranges before extracting assets, returning an invalid-archive error.
 - **Tools**: convert an audio clip of up to 30 seconds into a saved voice, with
   optional duration matching, or compare two preset/saved voices reading the same
   text. Record conversion input directly with microphone permission and voice
